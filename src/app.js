@@ -62,6 +62,7 @@ const __dirname = path.dirname(__filename)
 // }
 
 const app = express()
+configureHelmet(app)
 app.use(favicon(path.join(__dirname, 'public', 'favicon.ico')))
 app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send('User-agent: *\nDisallow: /\n')
@@ -111,7 +112,6 @@ const setCsrf = function(req, res, next) {
 
 app.use(compression())
 app.use(cookieParser())
-configureHelmet(app)
 app.use(setUserContext)
 configureNunjucks(app)
 app.set('view engine', 'html')
