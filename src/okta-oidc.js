@@ -128,7 +128,7 @@ function _tokenNeedsRefreshing (token) {
 }
 
 function getToken (type = 'client_credentials', scope = 'api', refreshToken = undefined) {
-  logger.debug('getToken: called ' + refreshToken)
+  logger.debug(`getToken: called with grant type ${type}`)
   const token = btoa(`${process.env.OKTA_CLIENT_ID}:${process.env.OKTA_CLIENT_SECRET}`)
   return request
     .post(`${process.env.OKTA_ISSUER_URL}/v1/token`)
@@ -141,7 +141,7 @@ function getToken (type = 'client_credentials', scope = 'api', refreshToken = un
       scope
     })
     .then((response) => {
-      logger.debug(`getToken: ${JSON.stringify(response.body)}`)
+      logger.debug(`getToken: ${type} token response received`)
       return response.body
     })
 }

@@ -9,6 +9,7 @@ import {
   password, resetTokenAuth,
   userWelcome, loginWithAD
 } from '../controllers/auth.js'
+import { throttleAccountEmails } from '../account-email-throttle.js'
 
 const router = new express.Router({ mergeParams: true })
 
@@ -50,7 +51,7 @@ router.post('/signin/reset-password', resetPasswordValidation, password('reset-p
 router.get('/signin/azure-ad', loginWithAD)
 
 router.get('/forgot-password', getView('users/forgot-password'))
-router.post('/forgot-password', resetValidation, forgotPassword)
+router.post('/forgot-password', resetValidation, throttleAccountEmails('users/forgot-password'), forgotPassword)
 
 router.get('/change-password', requiresUser, getView('users/change-password'))
 router.post('/change-password', requiresUser, changePasswordValidation, changePassword)
@@ -60,7 +61,7 @@ router.get('/user/welcome', userWelcome)
 router.post('/user/welcome', resetPasswordValidation, password('welcome'))
 
 router.get('/resend-activation', getView('users/resend-activation'))
-router.post('/resend-activation', resetValidation, resendActivation)
+router.post('/resend-activation', resetValidation, throttleAccountEmails('users/resend-activation'), resendActivation)
 
 router.get('/my-details', requiresUser, getView('users/my-details'))
 
