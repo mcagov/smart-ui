@@ -8,6 +8,7 @@ import LocalUsers from '../services/local.users.js'
 import { logger } from '@mca/common-logger'
 import { govUKErrors, hasRole, hasScope, isInGroup, useLocalAuth } from '../utils.js'
 import createError from 'http-errors'
+import { emailFingerprint } from '../account-email-throttle.js'
 
 let service = new OktaUsers()
 
@@ -24,11 +25,6 @@ const defaultLoginError = [{
   href: '#password'
 }]
 
-const defaultResetError = [{
-  text: 'Enter your email address that you signed up with',
-  href: '#email'
-}]
-
 const defaultPassMsg = 'Your password must be at least 8 characters with an uppercase, lowercase and a number'
 
 export function login (req, res) {
@@ -36,8 +32,7 @@ export function login (req, res) {
   if (!errors.isEmpty()) {
     res.status(401).render('users/login', {
       error: govUKErrors(errors.errors),
-      username: req.body.email,
-      password: req.body.password
+      username: req.body.email
     })
   } else {
     service
@@ -50,7 +45,7 @@ export function login (req, res) {
           res.status(401).redirect('/change-password?expired=true')
         } else {
           req.session[`oidc:${process.env.OKTA_ISSUER_URL}`] = { state: randomUUID() }
-          logger.info(`authn res ${JSON.stringify(data)}`)
+          logger.info(`login: authn status ${data.status}`)
           authorize(res, data.sessionToken)
         }
       })
@@ -58,8 +53,7 @@ export function login (req, res) {
         logger.error('login: error ', err)
         res.status(401).render('users/login', {
           error: defaultLoginError,
-          username: req.body.email,
-          password: req.body.password
+          username: req.body.email
         })
       })
   }
@@ -74,16 +68,20 @@ export function forgotPassword (req, res) {
   if (!errors.isEmpty()) {
     res.status(401).render('users/forgot-password', { error: govUKErrors(errors.errors), email: req.body.email })
   } else {
+    const fingerprint = emailFingerprint(req.body.email)
     service
       .forgotPassword({
         username: req.body.email,
         factorType: 'EMAIL'
       })
       .then(() => {
-        res.render('users/forgot-password', { status: 'success', email: req.body.email })
+        logger.info(`forgot-password: reset email requested for email ${fingerprint} from ${req.ip}`)
       })
-      .catch(() => {
-        res.render('users/forgot-password', { error: defaultResetError })
+      .catch((err) => {
+        logger.warn(`forgot-password: reset not sent for email ${fingerprint} from ${req.ip}: ${describeOktaError(err)}`)
+      })
+      .finally(() => {
+        res.render('users/forgot-password', { status: 'success', email: req.body.email })
       })
   }
 }
@@ -96,9 +94,7 @@ export function password (mode) {
       res.status(401).render(`users/${mode}-error`)
     } else if (!errors.isEmpty()) {
       res.status(401).render('users/reset-password', {
-        error: govUKErrors(errors.errors),
-        password: req.body.password,
-        password2: req.body.password2
+        error: govUKErrors(errors.errors)
       })
     } else {
       service
@@ -115,11 +111,7 @@ export function password (mode) {
             text: getSafeError(err, defaultPassMsg),
             href: '#password'
           }]
-          res.status(400).render('users/reset-password', {
-            error,
-            password: req.body.password,
-            password2: req.body.password2
-          })
+          res.status(400).render('users/reset-password', { error })
         })
     }
   }
@@ -130,17 +122,11 @@ export function changePassword (req, res) {
   const user = getSessionUser(req)
   const token = getStateToken(req)
 
-  const data = {
-    oldPassword: req.body.oldPassword,
-    newPassword: req.body.newPassword,
-    newPassword2: req.body.newPassword2
-  }
   if (!user || !token) {
     res.status(401).redirect('/signin')
   } else if (!errors.isEmpty()) {
     res.status(401).render('users/change-password', {
-      error: govUKErrors(errors.errors),
-      data
+      error: govUKErrors(errors.errors)
     })
   } else {
     const credentials = {
@@ -156,9 +142,7 @@ export function changePassword (req, res) {
       })
       .catch((err) => {
         const error = getPasswordChangeError(err)
-        res.status(400).render('users/change-password', {
-          error, data
-        })
+        res.status(400).render('users/change-password', { error })
       })
   }
 }
@@ -168,17 +152,23 @@ export function resendActivation (req, res) {
   if (!errors.isEmpty()) {
     res.status(401).render('users/resend-activation', { error: govUKErrors(errors.errors), email: req.body.email })
   } else {
+    const fingerprint = emailFingerprint(req.body.email)
     service
       .reactivate(req.body.email)
-      .then(() => { res.render('users/resend-activation', { status: 'success', email: req.body.email }) })
-      .catch(() => { res.render('users/resend-activation', { error: defaultResetError }) })
+      .then(() => {
+        logger.info(`resend-activation: activation email requested for email ${fingerprint} from ${req.ip}`)
+      })
+      .catch((err) => {
+        logger.warn(`resend-activation: activation not sent for email ${fingerprint} from ${req.ip}: ${describeOktaError(err)}`)
+      })
+      .finally(() => {
+        res.render('users/resend-activation', { status: 'success', email: req.body.email })
+      })
   }
 }
 
 export function resetTokenAuth (req, res) {
   const state = getStateToken(req)
-  logger.debug('resetTokenAuth state = ' + state)
-  logger.debug('resetTokenAuth token = ' + req.params.token)
   if (state) {
     res.redirect('/signin/reset-password')
   } else {
@@ -341,6 +331,12 @@ function getPasswordChangeError (err) {
       href: '#newPassword'
     }]
   }
+}
+
+function describeOktaError (err) {
+  const status = err?.status ?? err?.response?.status ?? 'unknown status'
+  const summary = getErrorSummary(err) ?? err?.response?.body?.errorSummary ?? err?.message ?? 'no detail'
+  return `${status} ${summary}`
 }
 
 function getSafeError (err, fallback) {

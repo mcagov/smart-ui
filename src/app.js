@@ -37,6 +37,7 @@ import { configureNunjucks } from './nunjucks.js'
 import { initialiseErrors } from './errors.js'
 import { initializeOkta } from './okta-oidc.js'
 import { initialiseSession } from './session.js'
+import { createMemoryCounterStore, createRedisCounterStore } from './account-email-throttle.js'
 import { setUserContext, useView } from './controllers/common.js'
 import { ensureAuthenticatedLocal, initializeLocal } from './local-oidc.js'
 import { useLocalAuth } from './utils.js'
@@ -68,7 +69,10 @@ app.get('/robots.txt', (req, res) => {
 })
 app.locals.googleId = process.env.GOOGLE_ID
 app.set('trust proxy', 1)
-initialiseSession(app)
+const sessionRedisClient = initialiseSession(app)
+app.locals.accountEmailCounterStore = sessionRedisClient
+  ? createRedisCounterStore(sessionRedisClient)
+  : createMemoryCounterStore()
 
 const jqueryPath = require.resolve('jquery/package.json')
 const mojFrontendPath = require.resolve('@ministryofjustice/frontend/package.json')
