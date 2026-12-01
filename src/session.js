@@ -5,6 +5,17 @@ import { logger } from '@mca/common-logger'
 import config from './config.js'
 import fs from 'fs'
 
+const ONE_DAY_IN_MILLISECONDS = 86400000
+
+export function sessionCookieOptions ({ persistent }) {
+  return {
+    secure: 'auto',
+    httpOnly: true,
+    sameSite: 'lax',
+    ...(persistent ? { maxAge: ONE_DAY_IN_MILLISECONDS } : {})
+  }
+}
+
 export function initialiseSession (app) {
   if (config.features.redis) {
     logger.info(`ENABLE_REDIS is true - adding Redis (${config.redis.host}:${config.redis.port}) as a store for sessions`)
@@ -57,7 +68,7 @@ export function initialiseSession (app) {
       secret: process.env.SESSION_SECRET,
       resave: false,
       saveUninitialized: false,
-      cookie: { maxAge: 86400000, secure: 'auto' }
+      cookie: sessionCookieOptions({ persistent: true })
     }))
 
     return redisClient
@@ -67,7 +78,7 @@ export function initialiseSession (app) {
       secret: process.env.SESSION_SECRET,
       resave: false,
       saveUninitialized: false,
-      cookie: { secure: 'auto' }
+      cookie: sessionCookieOptions({ persistent: false })
     }))
   }
 }

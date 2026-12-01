@@ -60,6 +60,34 @@ describe('Unit tests for the error handlers', () => {
     expect(res.render).toHaveBeenCalledWith('errors/500.html', expect.anything())
   })
 
+  it('should answer a failed login callback with a 400 and log it as a warning', () => {
+    const err = new Error('did not find expected authorization request details in session')
+    req = { originalUrl: '/authorization-code/callback?code=abc&state=forged' }
+
+    errorHandler(err, req, res, next)
+
+    expect(res.status).toHaveBeenCalledWith(400)
+    expect(res.render).toHaveBeenCalledWith('errors/400.html', expect.anything())
+    expect(mockWarn).toHaveBeenCalledWith(`400 for /authorization-code/callback: ${err.message}`)
+    expect(mockError).not.toHaveBeenCalled()
+  })
+
+  it('should keep an explicit status from the login callback', () => {
+    req = { originalUrl: '/authorization-code/callback' }
+
+    errorHandler(createError(403, 'forbidden'), req, res, next)
+
+    expect(res.status).toHaveBeenCalledWith(403)
+  })
+
+  it('should still treat an unexpected error on another path as a 500', () => {
+    req = { originalUrl: '/authorization-code/callback-other' }
+
+    errorHandler(new Error('boom'), req, res, next)
+
+    expect(res.status).toHaveBeenCalledWith(500)
+  })
+
   it('should flag a CSRF failure so the 403 page shows the session expired message', () => {
     const err = createError(403, 'invalid csrf token', { code: 'EBADCSRFTOKEN' })
     errorHandler(err, req, res, next)
