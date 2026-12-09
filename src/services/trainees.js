@@ -80,7 +80,10 @@ class Trainees extends WebService {
   }
 
   transfer (accessToken, id, trainingProviderId) {
-    return this.put(accessToken, `${id}/transfer/${trainingProviderId}`)
+    return agent
+      .put(this.urlFor(id, 'transfer', trainingProviderId))
+      .set('Authorization', `Bearer ${accessToken}`)
+      .then((data) => { return data.body })
   }
 
   getTraineesClaims (accessToken, id, params) {
